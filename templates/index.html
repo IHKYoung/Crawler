@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>舆情检测系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-chart-line me-2"></i>
+                舆情检测系统
+            </a>
+        </div>
+    </nav>
+
+    <!-- 主要内容 -->
+    <div class="container mt-4">
+        <!-- 搜索区域 -->
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card shadow-lg">
+                    <div class="card-body text-center">
+                        <h2 class="card-title mb-4">
+                            <i class="fas fa-search text-primary me-2"></i>
+                            舆情关键词搜索
+                        </h2>
+                        <p class="text-muted mb-4">输入关键词，系统将自动爬取相关新闻并进行情感分析</p>
+                        
+                        <div class="input-group mb-3">
+                            <input type="text" id="keywordInput" class="form-control form-control-lg" 
+                                   placeholder="请输入关键词，如：人工智能、新能源汽车..." />
+                            <button class="btn btn-primary btn-lg" type="button" id="searchBtn">
+                                <i class="fas fa-search me-2"></i>搜索
+                            </button>
+                            <button class="btn btn-outline-secondary btn-lg" type="button" id="sourceManageBtn" data-bs-toggle="modal" data-bs-target="#sourceModal">
+                                <i class="fas fa-cog me-2"></i>新闻源
+                            </button>
+                        </div>
+                        
+                        <div id="searchStatus" class="alert alert-info d-none">
+                            <i class="fas fa-spinner fa-spin me-2"></i>
+                            <span id="statusText">正在搜索中...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果展示区域 -->
+        <div id="resultsSection" class="mt-4 d-none">
+            <!-- 概览卡片 -->
+            <div class="row mb-4">
+                <div class="col-md-3">
+                    <div class="card bg-primary text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-newspaper fa-2x mb-2"></i>
+                            <h5>总新闻数</h5>
+                            <h3 id="totalNews">0</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-success text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-thumbs-up fa-2x mb-2"></i>
+                            <h5>正面新闻</h5>
+                            <h3 id="positiveNews">0</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-warning text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-minus-circle fa-2x mb-2"></i>
+                            <h5>中性新闻</h5>
+                            <h3 id="neutralNews">0</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card bg-danger text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-thumbs-down fa-2x mb-2"></i>
+                            <h5>负面新闻</h5>
+                            <h3 id="negativeNews">0</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 情感分析结果 -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header">
+                            <h5><i class="fas fa-heart text-danger me-2"></i>情感分析</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="text-center mb-3">
+                                <h4 id="sentimentLabel">中性</h4>
+                                <p class="text-muted" id="sentimentDescription">暂无数据</p>
+                                <div class="progress mb-2">
+                                    <div id="sentimentProgress" class="progress-bar" role="progressbar" style="width: 50%"></div>
+                                </div>
+                                <small class="text-muted">情感分数: <span id="sentimentScore">0</span></small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card shadow">
+                        <div class="card-header">
+                            <h5><i class="fas fa-tags text-info me-2"></i>关键词分析</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="keywordsContainer">
+                                <p class="text-muted text-center">暂无关键词数据</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 新闻列表 -->
+            <div class="row">
+                <div class="col-12">
+                    <div class="card shadow">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5><i class="fas fa-list text-primary me-2"></i>相关新闻</h5>
+                            <div class="btn-group" role="group">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="allNewsBtn">全部</button>
+                                <button type="button" class="btn btn-outline-success btn-sm" id="positiveNewsBtn">正面</button>
+                                <button type="button" class="btn btn-outline-warning btn-sm" id="neutralNewsBtn">中性</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" id="negativeNewsBtn">负面</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="newsContainer">
+                                <p class="text-muted text-center">暂无新闻数据</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 搜索历史 -->
+        <div id="historySection" class="mt-4">
+            <div class="card shadow">
+                <div class="card-header">
+                    <h5><i class="fas fa-history text-secondary me-2"></i>搜索历史</h5>
+                </div>
+                <div class="card-body">
+                    <div id="historyContainer">
+                        <p class="text-muted text-center">暂无搜索历史</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载动画 -->
+    <div id="loadingOverlay" class="loading-overlay d-none">
+        <div class="loading-content">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">加载中...</span>
+            </div>
+            <p class="mt-3 text-white">正在分析数据，请稍候...</p>
+        </div>
+    </div>
+
+    <!-- 新闻源管理模态框 -->
+    <div class="modal fade" id="sourceModal" tabindex="-1" aria-labelledby="sourceModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="sourceModalLabel">
+                        <i class="fas fa-cog me-2"></i>新闻源管理
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-12">
+                            <p class="text-muted mb-3">选择要启用的新闻源，系统将从这些来源爬取新闻数据</p>
+                            <div id="sourceList" class="row">
+                                <!-- 新闻源列表将通过JavaScript动态生成 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                    <button type="button" class="btn btn-primary" id="saveSourceSettings">保存设置</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html> 
