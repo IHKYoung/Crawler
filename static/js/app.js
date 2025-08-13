@@ -6,8 +6,6 @@ let searchHistory = [];
 // DOM元素
 const keywordInput = document.getElementById('keywordInput');
 const searchBtn = document.getElementById('searchBtn');
-const searchStatus = document.getElementById('searchStatus');
-const statusText = document.getElementById('statusText');
 const resultsSection = document.getElementById('resultsSection');
 const loadingOverlay = document.getElementById('loadingOverlay');
 
@@ -50,7 +48,6 @@ async function handleSearch() {
     }
     
     currentKeyword = keyword;
-    showSearchStatus('正在搜索中...', 'info');
     showLoading(true);
     
     try {
@@ -66,7 +63,6 @@ async function handleSearch() {
         const data = await response.json();
         
         if (response.ok) {
-            showSearchStatus('搜索已开始，正在获取结果...', 'info');
             await pollResults(keyword);
         } else {
             showAlert(data.error || '搜索失败', 'danger');
@@ -99,7 +95,6 @@ async function pollResults(keyword) {
                     currentResults = results;
                     displayResults(results);
                     hideLoading();
-                    showSearchStatus('搜索完成！', 'success');
                     addToHistory(keyword, results.news_count);
                     return;
                 }
@@ -208,17 +203,55 @@ function displayNewsList(newsData) {
     
     let html = '';
     newsData.forEach(news => {
+        const sentiment = getNewsSentiment(news);
+        const sentimentClass = `sentiment-${sentiment}`;
+        const sentimentLabel = getSentimentLabel(sentiment);
+        
+        // 确保链接有效
+        const link = news.link && news.link.trim() ? news.link : '#';
+        const hasValidLink = news.link && news.link.trim() && !news.link.startsWith('#');
+        
+        // 格式化摘要
+        const summary = news.summary ? news.summary.trim() : '暂无摘要';
+        
+        // 格式化时间显示
+        const originalTime = news.original_time ? news.original_time.trim() : '';
+        const crawlTime = formatTime(news.crawl_time);
+        
         html += `
-            <div class="news-item" data-sentiment="${getNewsSentiment(news)}">
-                <div class="news-title">
-                    <a href="${news.link}" target="_blank" class="text-decoration-none">
-                        ${news.title}
-                    </a>
+            <div class="news-item" data-sentiment="${sentiment}">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div class="news-title flex-grow-1">
+                        <a href="${link}" 
+                           target="_blank" 
+                           class="text-decoration-none ${hasValidLink ? 'text-primary' : 'text-muted'}"
+                           ${!hasValidLink ? 'onclick="return false;"' : ''}
+                           title="${hasValidLink ? '点击查看原文' : '链接不可用'}">
+                            ${news.title}
+                            ${hasValidLink ? '<i class="fas fa-external-link-alt ms-1" style="font-size: 0.8em;"></i>' : ''}
+                        </a>
+                    </div>
+                    <span class="sentiment-badge ${sentimentClass} ms-2">${sentimentLabel}</span>
                 </div>
-                <div class="news-summary">${news.summary || '暂无摘要'}</div>
+                <div class="news-summary mb-2">
+                    <i class="fas fa-align-left me-1 text-muted"></i>
+                    ${summary}
+                </div>
                 <div class="news-meta">
-                    <span class="news-source">${news.source_name}</span>
-                    <span class="ms-2">${formatTime(news.crawl_time)}</span>
+                    <span class="news-source">
+                        <i class="fas fa-newspaper me-1"></i>
+                        ${news.source_name}
+                    </span>
+                    ${originalTime ? `
+                        <span class="news-time">
+                            <i class="fas fa-clock me-1"></i>
+                            发布时间: ${originalTime}
+                        </span>
+                    ` : ''}
+                    <span class="news-time">
+                        <i class="fas fa-download me-1"></i>
+                        采集时间: ${crawlTime}
+                    </span>
                 </div>
             </div>
         `;
@@ -312,17 +345,6 @@ function formatTime(timeString) {
     } catch (e) {
         return timeString;
     }
-}
-
-// 显示搜索状态
-function showSearchStatus(message, type) {
-    statusText.textContent = message;
-    searchStatus.className = `alert alert-${type} d-block`;
-}
-
-// 隐藏搜索状态
-function hideSearchStatus() {
-    searchStatus.classList.add('d-none');
 }
 
 // 显示加载动画

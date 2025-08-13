@@ -65,19 +65,95 @@ class NewsCrawler:
             },
             {
                 'name': '网易新闻',
-                'url': 'https://search.163.com/search',
+                'url': 'https://163.com/search',
                 'params': {'keyword': '', 'type': 'news'},
                 'parser': self._parse_netease_news,
                 'enabled': True
             },
             {
                 'name': '腾讯新闻',
-                'url': 'https://search.qq.com/search',
+                'url': 'https://news.qq.com/search',
                 'params': {'q': '', 'type': 'news'},
                 'parser': self._parse_tencent_news,
                 'enabled': True
             }
         ]
+    
+    def _extract_time(self, text):
+        """从文本中提取时间信息"""
+        if not text:
+            return None
+            
+        # 清理文本
+        text = text.strip()
+        
+        # 常见的时间格式正则表达式
+        time_patterns = [
+            r'(\d{4}年\d{1,2}月\d{1,2}日)',  # 2023年12月25日
+            r'(\d{4}-\d{1,2}-\d{1,2})',     # 2023-12-25
+            r'(\d{1,2}月\d{1,2}日)',        # 12月25日
+            r'(\d{1,2}小时前)',              # 2小时前
+            r'(\d{1,2}分钟前)',              # 30分钟前
+            r'(\d{1,2}天前)',                # 3天前
+            r'(\d{1,2}:\d{1,2})',           # 14:30
+            r'(\d{4}/\d{1,2}/\d{1,2})',    # 2023/12/25
+            r'(\d{4}\.\d{1,2}\.\d{1,2})',  # 2023.12.25
+            r'(\d{1,2}-\d{1,2})',           # 12-25
+            r'(\d{1,2}/\d{1,2})',           # 12/25
+            r'(\d{1,2}:\d{1,2}:\d{1,2})',  # 14:30:25
+            r'(\d{4}年\d{1,2}月)',          # 2023年12月
+            r'(\d{1,2}月\d{1,2}日\d{1,2}:\d{1,2})',  # 12月25日14:30
+            r'(\d{4}-\d{1,2}-\d{1,2}\s+\d{1,2}:\d{1,2})',  # 2023-12-25 14:30
+        ]
+        
+        for pattern in time_patterns:
+            match = re.search(pattern, text)
+            if match:
+                return match.group(1)
+        
+        return None
+    
+    def _extract_summary(self, item, selectors):
+        """提取新闻摘要"""
+        for selector in selectors:
+            elem = item.select_one(selector)
+            if elem:
+                summary = elem.get_text(strip=True)
+                if summary and len(summary) > 10:
+                    # 清理摘要文本
+                    summary = re.sub(r'\s+', ' ', summary)  # 清理多余空格
+                    summary = summary.strip()
+                    return summary[:200] + '...' if len(summary) > 200 else summary
+        return ''
+    
+    def _extract_source_and_time(self, item, source_selectors, time_selectors):
+        """提取来源和时间信息"""
+        source = ''
+        original_time = None
+        
+        # 提取来源
+        for selector in source_selectors:
+            elem = item.select_one(selector)
+            if elem:
+                source = elem.get_text(strip=True)
+                if source and len(source) > 0:
+                    break
+        
+        # 提取时间 - 尝试多个选择器
+        for selector in time_selectors:
+            elem = item.select_one(selector)
+            if elem:
+                time_text = elem.get_text(strip=True)
+                original_time = self._extract_time(time_text)
+                if original_time:
+                    break
+        
+        # 如果没有找到时间，尝试从整个item中提取
+        if not original_time:
+            full_text = item.get_text()
+            original_time = self._extract_time(full_text)
+        
+        return source, original_time
     
     def crawl_news(self, keyword, max_results=50):
         """爬取新闻数据"""
@@ -175,12 +251,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('div', class_='c-summary')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'div.c-summary',
+                    'div.c-span-last',
+                    'p.c-summary'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='c-author')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.c-author', 'span.c-color-gray'],
+                    ['span.c-color-gray', 'span.c-author']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -189,6 +271,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '百度新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -214,12 +297,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='txt-info')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.txt-info',
+                    'p.vr-desc',
+                    'div.txt-info'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='citeurl')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.citeurl', 'span.s2'],
+                    ['span.citeurl', 'span.s2']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -228,6 +317,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '搜狗新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -253,12 +343,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='res-desc')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.res-desc',
+                    'div.res-desc',
+                    'p.res-summary'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='res-linkinfo')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.res-linkinfo', 'span.res-source'],
+                    ['span.res-linkinfo', 'span.res-time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -267,6 +363,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '360新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -292,12 +389,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='snippet')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.snippet',
+                    'div.snippet',
+                    'p.description'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='source')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.source', 'span.publisher'],
+                    ['span.source', 'span.time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -306,6 +409,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '必应新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -331,12 +435,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='abstract')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.abstract',
+                    'div.abstract',
+                    'p.summary'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='source')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.source', 'span.author'],
+                    ['span.source', 'span.time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -345,6 +455,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '今日头条',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -370,12 +481,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='content')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.content',
+                    'div.content',
+                    'p.summary'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='source')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.source', 'span.author'],
+                    ['span.source', 'span.time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -384,6 +501,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '新浪新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -409,12 +527,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='summary')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.summary',
+                    'div.summary',
+                    'p.abstract'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='source')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.source', 'span.author'],
+                    ['span.source', 'span.time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -423,6 +547,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '网易新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
@@ -448,12 +573,18 @@ class NewsCrawler:
                 link = title_elem.find('a')['href'] if title_elem.find('a') else ''
                 
                 # 提取摘要
-                summary_elem = item.find('p', class_='summary')
-                summary = summary_elem.get_text(strip=True) if summary_elem else ''
+                summary = self._extract_summary(item, [
+                    'p.summary',
+                    'div.summary',
+                    'p.abstract'
+                ])
                 
                 # 提取来源和时间
-                source_elem = item.find('span', class_='source')
-                source = source_elem.get_text(strip=True) if source_elem else ''
+                source, original_time = self._extract_source_and_time(
+                    item,
+                    ['span.source', 'span.author'],
+                    ['span.source', 'span.time']
+                )
                 
                 if title and keyword.lower() in title.lower():
                     news_list.append({
@@ -462,6 +593,7 @@ class NewsCrawler:
                         'link': link,
                         'source': source,
                         'source_name': '腾讯新闻',
+                        'original_time': original_time,
                         'crawl_time': datetime.now().isoformat()
                     })
                     
